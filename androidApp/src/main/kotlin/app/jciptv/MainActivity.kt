@@ -137,7 +137,7 @@ class AndroidPlatform(private val c: Context) : Platform {
     override fun install(file: java.io.File) {
         val uri = androidx.core.content.FileProvider.getUriForFile(c, "${c.packageName}.files", file)
         visiting = true
-        c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
     }
     /** Set by the screen, which is what may ask you to allow notifications. */
     var askToNotify: () -> Unit = {}

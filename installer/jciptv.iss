@@ -1,5 +1,5 @@
 ; Builds JCIPTV-Setup.exe from the packaged Windows app:
-;   ISCC /DVersion=1.0.9 /DSource=<folder holding JCIPTV.exe> /DOut=<folder> installer\jciptv.iss
+;   ISCC /DVersion=1.1.1 /DSource=<folder holding JCIPTV.exe> /DOut=<folder> installer\jciptv.iss
 #ifndef AppName
   #define AppName "JCIPTV"
 #endif

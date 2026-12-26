@@ -141,7 +141,7 @@ class AppState(val platform: Platform) {
     val blocked get() = lib.flag("guard") && !platform.vpn.value.on
 
     init {
-        scope.launch { reload(); ready = true; loadFixtures(); autoRefresh(); scope.launch { delay(4000); checkUpdate(); due() }; while (isActive) { delay(30_000); clock.value = nowSec(); if (clock.value % 600 < 30) autoRefresh(); if (clock.value % 3600 < 30) loadFixtures(); if (clock.value % 43_200 < 30) checkUpdate(); due() } }
+        scope.launch { reload(); ready = true; loadFixtures(); autoRefresh(); scope.launch { delay(4000); checkUpdate(); due() }; while (isActive) { delay(30_000); clock.value = nowSec(); if (clock.value % 600 < 30) autoRefresh(); if (clock.value % 3600 < 30) loadFixtures(); if (clock.value >= nextCheck) checkUpdate(); due() } }
         scope.launch {
             var was = platform.vpn.value.on
             platform.vpn.collect { v ->
@@ -196,10 +196,13 @@ class AppState(val platform: Platform) {
     var update by mutableStateOf<Update?>(null); private set
     /** How much of it has arrived, while it downloads. */
     var fetching by mutableStateOf<Float?>(null); private set
+    /** Twice a day, or ten minutes after a look that failed, such as before the VPN had connected. */
+    private var nextCheck = Long.MAX_VALUE
     fun checkUpdate(asked: Boolean = false) { if (fetching != null || !asked && playing != null) return
+        nextCheck = nowSec() + 600
         scope.launch {
             val u = try { io { updates.latest(platform.updateKind) } } catch (e: CancellationException) { throw e } catch (e: Exception) { if (asked) say(e.message ?: "Couldn't look for updates"); return@launch }
-            update = u.takeIf { Updates.newer(u.version, platform.version) }
+            nextCheck = nowSec() + 43_200; update = u.takeIf { Updates.newer(u.version, platform.version) }
             if (update == null) { if (asked) say("You have the latest version"); return@launch }
             if (asked || lib.get("later") != u.version && menu == null && playing == null && !choosing && account?.tidied == true) menu = Menu("JCIPTV ${u.version} is ready", u.notes, listOf(
                 MenuItem("Update now", "${u.size / 1_000_000} MB") { getUpdate() }, MenuItem("Later", "It waits in Settings") { act { lib.set("later", u.version) } }))
