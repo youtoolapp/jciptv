@@ -2,18 +2,42 @@
 
 An IPTV player for Fire TV, Android TV, Android phones and Windows. Works with Xtream Codes logins and M3U playlists. It comes with no channels of its own, no ads and no tracking.
 
-**[Get the newest version](https://github.com/youtoolapp/jciptv/releases/latest)**: `JCIPTV.apk` for Android and Fire TV, `JCIPTV-Setup.exe` for Windows. From 1.1.0 on, JCIPTV finds newer versions by itself and installs them when you say so.
+## Install
 
-## Put it on a Fire Stick
+| Device | How |
+|---|---|
+| Fire Stick, Android TV | Downloader code **4078151** |
+| Android phone or tablet | [JCIPTV.apk](https://github.com/youtoolapp/jciptv/releases/latest/download/JCIPTV.apk), or [aftv.news/4078151](https://aftv.news/4078151) |
+| Windows | [JCIPTV-Setup.exe](https://github.com/youtoolapp/jciptv/releases/latest/download/JCIPTV-Setup.exe) |
 
-1. Install **Downloader** from the Amazon Appstore.
-2. In Settings > My Fire TV > Developer options > Install unknown apps, turn on Downloader. If Developer options is missing, open About and press OK on the device name seven times.
-3. In Downloader, open `github.com/youtoolapp/jciptv/releases/latest/download/JCIPTV.apk` and choose Install.
-4. The first time JCIPTV updates itself, the Fire Stick asks you to allow JCIPTV under Install unknown apps too.
+These always give the newest version. You need your own IPTV login or playlist.
 
-On an Android phone, open the APK file and allow the install when asked.
+Already have JCIPTV? Install over the top: your login and settings stay. From 1.1.0 on, it tells you when there's a new version and installs it when you say so.
+
+### Fire Stick and Android TV
+
+1. Install **Downloader** from the Amazon Appstore or Google Play.
+2. Open Downloader, type **4078151** and choose Install.
+3. If a Fire Stick blocks it, go to Settings > My Fire TV > Developer options > Install unknown apps and turn on Downloader. If Developer options is missing, open About and press OK on the device name seven times.
+4. The first time JCIPTV updates itself, you may need to turn on JCIPTV under Install unknown apps too.
 
 Needs Android 7 or newer. Fire Sticks on Fire OS 5 are too old; those on Vega OS can't run Android apps.
+
+### Android phone
+
+Open the downloaded file and allow the install when asked.
+
+### Windows
+
+Run `JCIPTV-Setup.exe`. The app isn't signed with a paid certificate, so Windows may warn you: choose More info, then Run anyway. If Smart App Control is on, it may block the installer completely.
+
+## What it does
+
+- **Match finder:** type a team to see its games and which channels have them
+- **Match reminders**
+- **Same setup everywhere:** tidy one device, then copy it to your others
+- **Screen checker:** warns you if your account is already in use on another screen
+- **Updates** from inside the app
 
 ## Show only what you understand
 
@@ -33,9 +57,7 @@ Before playing, JCIPTV asks your provider whether another device is already usin
 
 ## Use it on Windows
 
-Run `JCIPTV-Setup.exe`. It installs for your Windows account only, so no administrator password is needed. To update, run a newer one over the top: your login and settings stay. Uninstalling asks whether to keep them.
-
-The app isn't signed with a paid certificate, so Windows may warn the first time: choose More info, then Run anyway.
+JCIPTV installs for your Windows account only, so no administrator password is needed. To update, run a newer one over the top: your login and settings stay. Uninstalling asks whether to keep them.
 
 Right-click a channel for its options. While watching: F or a double-click for full screen, Esc to go back, Space to pause, up and down to change channel, left for the channel list.
 
