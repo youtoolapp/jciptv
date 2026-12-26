@@ -55,6 +55,9 @@ class WindowsTest {
             val t = e.tracks(); println("tracks: ${t.map { it.label }}")
             assertEquals(2, t.count { it.audio }); assertEquals(1, t.count { !it.audio })
             e.select(true, t.filter { it.audio }[1].id); wait("sound track changes") { e.tracks().filter { it.audio }[1].selected }
+            val sub = t.first { !it.audio }.id
+            e.select(false, sub); wait("subtitles on") { e.tracks().any { !it.audio && it.selected } }
+            e.select(false, null); wait("subtitles off") { e.tracks().none { !it.audio && it.selected } }
             e.seekTo(400_000); wait("seek") { e.state.value.let { it.playing && it.pos in 399_000..420_000 } }
             e.pause(); wait("pause") { !e.state.value.playing && !e.state.value.buffering }
             e.play(); wait("play again") { e.state.value.playing }

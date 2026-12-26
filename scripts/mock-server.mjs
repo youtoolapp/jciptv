@@ -20,6 +20,10 @@ make('movie.mp4', [...clip('testsrc2', 600), ...h264, '-c:a', 'aac', '-movflags'
 if (!fs.existsSync(f('subs.srt'))) fs.writeFileSync(f('subs.srt'), Array.from({ length: 120 }, (_, i) => { const t = (s) => `00:${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')},000`; return `${i + 1}\n${t(i * 5)} --> ${t(i * 5 + 4)}\nTest subtitle ${i + 1}\n`; }).join('\n'));
 make('movie.mkv', [...clip('testsrc2', 600), '-f', 'lavfi', '-i', 'sine=frequency=660:sample_rate=48000', '-i', f('subs.srt'), '-map', '0:v', '-map', '1:a', '-map', '2:a', '-map', '3:s', ...h264, '-c:a:0', 'ac3', '-c:a:1', 'aac', '-c:s', 'srt',
   '-metadata:s:a:0', 'language=eng', '-metadata:s:a:1', 'language=fra', '-metadata:s:s:0', 'language=eng', '-shortest']);
+// A film with 30 subtitles, where the one that starts switched on is a long way down the list.
+const langs = 'ara,bul,ces,dan,deu,ell,spa,est,fin,fra,heb,hin,hrv,hun,ind,ita,jpn,kor,lit,lav,eng,nld,nor,pol,por,ron,rus,slk,swe,tur'.split(',');
+make('many.mkv', ['-i', f('movie.mkv'), ...langs.flatMap(() => ['-i', f('subs.srt')]), '-map', '0:v', '-map', '0:a', ...langs.flatMap((_, i) => ['-map', `${i + 1}:s`]), '-c', 'copy', '-c:s', 'srt',
+  ...langs.flatMap((l, i) => [`-metadata:s:s:${i}`, `language=${l}`, `-disposition:s:${i}`, l === 'eng' ? 'default' : '0'])]);
 const hues = ['0x7a3b2e', '0x2e5a7a', '0x3d6b45', '0x8a6a22', '0x5b3a6e', '0x1f6f6b', '0x8c3f52', '0x4b5320'];
 hues.forEach((c, i) => {
   make(`poster${i}.jpg`, ['-f', 'lavfi', '-i', `gradients=s=300x450:c0=${c}:c1=0x101010:x0=0:y0=0:x1=300:y1=450:d=1`, '-frames:v', '1']);
@@ -71,12 +75,14 @@ function file(req, res, name, type) {
   fs.createReadStream(f(name), { start: from, end: to }).pipe(res);
 }
 
-let refusals = 0, cut = 0, busy = 0; const watching = new Set();
+let refusals = 0, cut = 0, busy = 0, many = false; const watching = new Set();
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'), q = u.searchParams, p = u.pathname.split('/').filter(Boolean);
   const json = (o) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
   if (p[0] === '_version') { version = +p[1]; return json({ version }); }
   // How many screens the account says are in use.
+  // Films in mkv come with 30 subtitles instead of one.
+  if (p[0] === '_subs') { many = p[1] === 'many'; return json({ many }); }
   if (p[0] === '_busy') { busy = +p[1]; return json({ busy }); }
   if (p[0] === '_refusals') { const n = refusals; refusals = 0; return json(n); }
   // Cuts off everyone who is watching, then refuses the next n requests for video.
@@ -124,6 +130,6 @@ http.createServer(async (req, res) => {
     const c = spawn('ffmpeg', ['-v', 'error', '-re', '-stream_loop', '-1', '-i', f(`live${id % 2}.ts`), '-c', 'copy', '-f', 'mpegts', 'pipe:1'], { stdio: ['ignore', 'pipe', 'ignore'] });
     c.stdout.pipe(res); res.on('close', () => c.kill()); return;
   }
-  if (p[0] === 'movie' || p[0] === 'series') { console.log('file', u.pathname, req.headers.range || ''); return p.at(-1).endsWith('.mkv') ? file(req, res, 'movie.mkv', 'video/x-matroska') : file(req, res, 'movie.mp4', 'video/mp4'); }
+  if (p[0] === 'movie' || p[0] === 'series') { console.log('file', u.pathname, req.headers.range || ''); return p.at(-1).endsWith('.mkv') ? file(req, res, many ? 'many.mkv' : 'movie.mkv', 'video/x-matroska') : file(req, res, 'movie.mp4', 'video/mp4'); }
   res.writeHead(404).end();
 }).listen(PORT, () => console.log(`Pretend provider ready on port ${PORT}`));

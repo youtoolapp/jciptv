@@ -248,12 +248,17 @@ fun Press(onClick: () -> Unit, modifier: Modifier = Modifier, onHold: (() -> Uni
 /** Left alone, the first Back press would only drop the highlight. This makes it close the menu. */
 private fun Modifier.closeOnBack(close: () -> Unit) = onPreviewKeyEvent { k -> if (k.key != Key.Back) false else { if (k.type == KeyEventType.KeyUp) close(); true } }
 
-@Composable fun MenuSheet(menu: Menu, close: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) { Box(Modifier.closeOnBack(close).fillMaxSize().background(Color(0xB3000000)).clickable(remember { MutableInteractionSource() }, null) { close() }, Alignment.Center) {
-    Column(Modifier.padding(24.dp).widthIn(max = 460.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.panel).clickable(remember { MutableInteractionSource() }, null) {}.padding(16.dp)) {
+/** Takes taps without ever taking the highlight: a clickable backdrop could be landed on with a remote, and OK there would only close the menu. */
+private fun Modifier.onTap(run: () -> Unit) = pointerInput(run) { detectTapGestures { run() } }
+private val nothing = {}
+
+@Composable fun MenuSheet(menu: Menu, close: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) { Box(Modifier.closeOnBack(close).fillMaxSize().background(Color(0xB3000000)).onTap(close), Alignment.Center) {
+    Column(Modifier.padding(24.dp).widthIn(max = 460.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.panel).onTap(nothing).padding(16.dp)) {
         Head(menu.title, Modifier.padding(8.dp), 20.sp, lines = 2)
         if (menu.text.isNotEmpty()) T(menu.text, Modifier.padding(horizontal = 8.dp).padding(bottom = 8.dp), color = C.soft, lines = 10)
         val start = menu.items.indexOfFirst { it.on }.coerceAtLeast(0); val first = focusFirst(menu)
-        LazyColumn(Modifier.heightIn(max = 420.dp)) {
+        // Opens at the one in use. Further down than fits, it wouldn't exist yet and couldn't be highlighted.
+        LazyColumn(Modifier.heightIn(max = 420.dp), remember(menu) { LazyListState((start - 2).coerceAtLeast(0)) }) {
             itemsIndexed(menu.items) { i, m ->
                 Press({ close(); m.run() }, (if (i == start) first else Modifier).fillMaxWidth(), pad = PaddingValues(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
