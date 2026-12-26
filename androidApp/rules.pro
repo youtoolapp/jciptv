@@ -1,0 +1,3 @@
+-keep class androidx.media3.decoder.ffmpeg.** { *; }
+-keep class androidx.sqlite.driver.bundled.** { *; }
+-dontwarn org.slf4j.**

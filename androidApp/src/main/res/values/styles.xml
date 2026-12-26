@@ -1,0 +1,8 @@
+<resources>
+    <color name="pine">#0B1918</color>
+    <style name="App" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/pine</item>
+        <item name="android:colorBackground">@color/pine</item>
+        <item name="android:colorAccent">#FFB52E</item>
+    </style>
+</resources>

@@ -1,0 +1,14 @@
+.gradle
+.kotlin
+build
+local.properties
+*.jks
+keystore.properties
+scripts/media
+desktopApp/vlc
+*.apk
+*.zip
+*.exe
+update.json
+*.log
+*.db
