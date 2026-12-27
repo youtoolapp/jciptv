@@ -21,6 +21,11 @@ data class VpnState(val on: Boolean, val surfshark: Boolean = false, val place: 
 
 data class PlayState(val playing: Boolean = false, val buffering: Boolean = false, val error: String? = null, val ended: Boolean = false, val pos: Long = 0, val dur: Long = 0, val width: Int = 0, val height: Int = 0)
 data class Track(val id: String, val audio: Boolean, val label: String, val selected: Boolean)
+/** The subtitles that best match an earlier choice: the very same name, or else the same language ("English" for "English, SDH"), rather than the kind that only covers foreign speech. */
+fun List<Track>.like(label: String): Track? {
+    val language = label.substringBefore(","); val same = filter { !it.audio && it.label.substringBefore(",") == language }
+    return same.firstOrNull { it.label == label } ?: same.minByOrNull { if ("forced" in it.label.lowercase()) 1 else 0 }
+}
 
 /** The video player each device supplies. */
 interface PlayerEngine {
@@ -362,10 +367,19 @@ class AppState(val platform: Platform) {
             } catch (e: java.io.IOException) { say(e.message ?: "Couldn't load that episode") }
         }
     }
-    fun playEpisode(series: String, title: String, art: String, eps: List<Episode>, ep: Episode) {
+    /** Films and episodes carry on from the saved place, looked up at the moment of playing: what the screen shows may not have loaded yet. */
+    fun playMovie(t: Title, restart: Boolean = false) {
         val a = account ?: return
-        val all = eps.map { Watched("episode", it.id, series, title, "S${it.season} E${it.number} · ${it.title}", art, it.ext, 0, 0) to it.url }
-        val at = eps.indexOf(ep)
-        scope.launch { playing = Play.Video(all[at].first, all[at].second, io { lib.catOf(a.id, "series", series) }, all.drop(at + 1)) }
+        scope.launch { val from = if (restart) 0 else io { lib.progress(a.id, "movie", t.id) }.place(); playing = Play.Video(Watched("movie", t.id, "", t.title, "", t.art, t.ext, from, 0), t.url, "*") }
     }
+    fun playEpisode(series: String, title: String, art: String, eps: List<Episode>, ep: Episode, restart: Boolean = false) {
+        val a = account ?: return
+        val at = eps.indexOf(ep)
+        scope.launch {
+            val seen = io { lib.episodeProgress(a.id, series) }.associateBy { it.id }
+            val all = eps.drop(at).map { Watched("episode", it.id, series, title, "S${it.season} E${it.number} · ${it.title}", art, it.ext, if (restart && it == ep) 0 else seen[it.id].place(), 0) to it.url }
+            playing = Play.Video(all[0].first, all[0].second, io { lib.catOf(a.id, "series", series) }, all.drop(1))
+        }
+    }
+    private fun Watched?.place() = if (this == null || done) 0 else pos
 }

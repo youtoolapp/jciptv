@@ -246,9 +246,7 @@ private fun press(app: AppState, c: Channel, list: List<Channel>, p: Programme?,
     val next = if (lastEp < 0) eps.firstOrNull() else if (last!!.done) eps.getOrNull(lastEp + 1) ?: eps[lastEp] else eps[lastEp]
     val shown = if (season >= 0) season else next?.season ?: 1
     val play = { restart: Boolean ->
-        if (t.kind == "movie") { if (restart && last != null) app.act { app.lib.watched(a.id, last.copy(pos = 0), "") }
-            app.playing = Play.Video(Watched("movie", t.id, "", t.title, "", t.art, t.ext, if (restart || last?.done == true) 0 else last?.pos ?: 0, 0), t.url, "*") }
-        else next?.let { app.playEpisode(t.id, t.title, t.art, eps, it) }; Unit
+        if (t.kind == "movie") app.playMovie(t, restart) else next?.let { app.playEpisode(t.id, t.title, t.art, eps, it, restart) }; Unit
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
@@ -273,7 +271,7 @@ private fun press(app: AppState, c: Channel, list: List<Channel>, p: Programme?,
             if (info != null && eps.isEmpty() && error == null) item { T("Your provider hasn't listed any episodes.", Modifier.padding(28.dp), color = C.soft) }
             items(eps.filter { it.season == shown }, { it.id }) { e ->
                 val w = seen.firstOrNull { it.id == e.id }
-                Press({ app.playEpisode(t.id, t.title, t.art, eps, e) }, Modifier.fillMaxWidth().padding(horizontal = if (wide) 20.dp else 8.dp), { app.menu = Menu(e.title, items = listOf(MenuItem("Play") { app.playEpisode(t.id, t.title, t.art, eps, e) }, MenuItem(if (w?.done == true) "Mark as not watched" else "Mark as watched") {
+                Press({ app.playEpisode(t.id, t.title, t.art, eps, e) }, Modifier.fillMaxWidth().padding(horizontal = if (wide) 20.dp else 8.dp), { app.menu = Menu(e.title, items = listOfNotNull(MenuItem(if (w.part) "Resume at ${length(w!!.pos)}" else "Play") { app.playEpisode(t.id, t.title, t.art, eps, e) }, if (w.part) MenuItem("Play from the start") { app.playEpisode(t.id, t.title, t.art, eps, e, true) } else null, MenuItem(if (w?.done == true) "Mark as not watched" else "Mark as watched") {
                     app.act { if (w?.done == true) app.lib.forget(a.id, "episode", e.id) else { app.lib.watched(a.id, Watched("episode", e.id, t.id, t.title, "S${e.season} E${e.number} · ${e.title}", t.art, e.ext, 0, 0, true), app.lib.catOf(a.id, "series", t.id)); app.lib.touch() } } })) }, pad = PaddingValues(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.width(if (wide) 150.dp else 112.dp).aspectRatio(16 / 9f)) { Poster(e.art.ifEmpty { t.art }, "", Modifier.fillMaxSize()); if (w != null && !w.done && w.dur > 0) Bar(w.pos.toFloat() / w.dur, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp)) }
@@ -285,9 +283,11 @@ private fun press(app: AppState, c: Channel, list: List<Channel>, p: Programme?,
     }
 }
 @Composable private fun About(i: JsonObject) { T(i.text("plot").ifEmpty { i.text("description") }, color = C.text, lines = 6); i.text("cast").ifEmpty { null }?.let { T("With $it", size = 13.sp, color = C.soft, lines = 2) }; i.text("director").ifEmpty { null }?.let { T("Directed by $it", size = 13.sp, color = C.soft) } }
+/** Part way through, and far enough in to be worth offering the start instead. */
+private val Watched?.part get() = this != null && !done && pos > 30000
 @Composable private fun Buttons(app: AppState, t: Title, last: Watched?, next: Episode?, play: (Boolean) -> Unit) = Strip(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-    val part = t.kind == "movie" && last != null && !last.done && last.pos > 30000
-    item { Btn(if (part) "Resume at ${length(last!!.pos)}" else if (next != null) "Play S${next.season} E${next.number}" else "Play", { play(false) }, focusFirst(), Icons.Rounded.PlayArrow, true) }
+    val w = if (t.kind == "movie") last else last?.takeIf { it.id == next?.id }; val part = w.part
+    item { Btn(if (part) "Resume ${if (next != null) "S${next.season} E${next.number} " else ""}at ${length(w!!.pos)}" else if (next != null) "Play S${next.season} E${next.number}" else "Play", { play(false) }, focusFirst(), Icons.Rounded.PlayArrow, true) }
     if (part) item { Btn("From the start", { play(true) }) }
     item { Btn(if (t.fav) "On your list" else "Add to your list", { app.star(t) }, icon = if (t.fav) Icons.Rounded.Check else Icons.Rounded.Add) }
 }

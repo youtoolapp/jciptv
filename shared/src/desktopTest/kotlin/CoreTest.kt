@@ -1,4 +1,6 @@
 import app.jciptv.core.*
+import app.jciptv.ui.Track
+import app.jciptv.ui.like
 import com.google.gson.JsonObject
 import com.sun.net.httpserver.HttpServer
 import java.io.File
@@ -278,5 +280,13 @@ http://x/series/4.mp4
         var worst = 0L; var reads = 0; val a = account().id
         while (t.isAlive) { val s = System.nanoTime(); lib.channels(a, "5"); lib.set("x", "$reads"); worst = maxOf(worst, (System.nanoTime() - s) / 1_000_000); reads++; Thread.sleep(5) }
         println("20,000 channels: $reads reads+writes during refresh, slowest ${worst} ms"); assertEquals(20000, lib.channels(a).size); assertTrue(worst < 1500)
+    }
+
+    @Test fun subtitlesPickedBefore() {
+        fun pick(want: String, vararg have: String) = (have.map { Track(it, false, it, false) } + Track("sound", true, "English", true)).like(want)?.label
+        assertEquals("English, SDH", pick("English, SDH", "Arabic", "English", "English, SDH"))
+        assertEquals("English", pick("English, SDH", "Arabic", "English, Forced", "English"))
+        assertEquals("English, SDH", pick("English", "French", "English, SDH"))
+        assertNull(pick("English", "Arabic", "French")); assertNull(pick("English"))
     }
 }

@@ -135,10 +135,18 @@ private val gaps = listOf(3, 5, 8, 12, 20, 30, 30, 30)
     val pos = st.pos + skipped; val dur = if (play is Play.CatchUp) (play.programme.stop - play.programme.start) * 1000 else st.dur
     val lastPos by rememberUpdatedState(st.pos); val lastDur by rememberUpdatedState(st.dur)
     if (play is Play.Video) {
-        val save = { if (lastDur > 0 && lastPos > 5000) { val w = play.item.copy(pos = lastPos, dur = lastDur); app.act { app.lib.watched(a.id, w, if (play.cat == "*") app.lib.catOf(a.id, "movie", w.id) else play.cat) } } }
-        LaunchedEffect(play) { while (true) { delay(10_000); save() } }
-        DisposableEffect(play) { onDispose { save() } }
+        val save = { leaving: Boolean -> if (lastDur > 0 && lastPos > 5000) { val w = play.item.copy(pos = lastPos, dur = lastDur); app.act { app.lib.watched(a.id, w, if (play.cat == "*") app.lib.catOf(a.id, "movie", w.id) else play.cat); if (leaving) app.lib.touch() } } }
+        LaunchedEffect(play) { while (true) { delay(10_000); save(false) } }
+        DisposableEffect(play) { onDispose { save(true) } }
     }
+
+    // Films and episodes start with the subtitles picked last time. The list can take a moment to fill in.
+    LaunchedEffect(play, st.playing) { if (st.playing && play is Play.Video) for (i in 0 until 8) {
+        val want = app.lib.get("subs"); if (want.isEmpty()) break
+        val t = engine.tracks().filter { !it.audio }
+        if (want == "off") { if (t.any { it.selected }) engine.select(false, null) } else t.like(want)?.let { if (!it.selected) engine.select(false, it.id) }
+        delay(500)
+    } }
 
     // ---- Controls ----
     var shown by remember { mutableStateOf(true) }; var touched by remember { mutableStateOf(0) }; var picker by remember { mutableStateOf(false) }; var fill by remember { mutableStateOf(false) }; var speed by remember { mutableStateOf(1f) }
@@ -202,6 +210,7 @@ private val RoundedCorner = androidx.compose.foundation.shape.RoundedCornerShape
 @Composable private fun BoxScope.Controls(app: AppState, play: Play, engine: PlayerEngine, st: PlayState, pos: Long, dur: Long, wide: Boolean, seek: (Long) -> Unit, zap: (Int) -> Unit, pause: () -> Unit, openList: () -> Unit,
                                           fill: Boolean, toggleFill: () -> Unit, speed: Float, setSpeed: (Float) -> Unit, setQuality: (Int) -> Unit, quality: Int) {
     val edge = if (wide) 36.dp else 16.dp
+    val subs = { t: Track? -> if (play is Play.Video) app.act { app.lib.set("subs", t?.label ?: "off") }; engine.select(false, t?.id) }
     Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0xA6000000), .3f to Color.Transparent, .5f to Color.Transparent, 1f to Color(0xE6000000))))
     val channel = (play as? Play.Live)?.channel ?: (play as? Play.CatchUp)?.channel
     Row(Modifier.align(Alignment.TopStart).fillMaxWidth().safeDrawingPadding().padding(edge - 12.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -227,7 +236,7 @@ private val RoundedCorner = androidx.compose.foundation.shape.RoundedCornerShape
                 (play as? Play.Video)?.queue?.firstOrNull()?.let { n -> item { Btn("Next episode", { app.playing = Play.Video(n.first, n.second, play.cat, play.queue.drop(1)) }, icon = Icons.Rounded.SkipNext) } }
                 item { Btn(if (speed == 1f) "Speed" else "${speed}×", { app.menu = Menu("Speed", items = listOf(.75f, 1f, 1.25f, 1.5f, 2f).map { s -> MenuItem(if (s == 1f) "Normal" else "$s×", on = s == speed) { setSpeed(s) } }) }) } }
             item { IconBtn(Icons.Rounded.Audiotrack, "Sound track", { val t = engine.tracks().handy(true); app.menu = Menu("Sound", if (t.isEmpty()) "There's only one sound track." else "", t.map { MenuItem(it.label, on = it.selected) { engine.select(true, it.id) } }.ifEmpty { listOf(MenuItem("OK") {}) }) }) }
-            item { IconBtn(Icons.Rounded.Subtitles, "Subtitles", { val t = engine.tracks().handy(false); app.menu = Menu("Subtitles", if (t.isEmpty()) "This doesn't come with subtitles." else "", if (t.isEmpty()) listOf(MenuItem("OK") {}) else listOf(MenuItem("Off", on = t.none { it.selected }) { engine.select(false, null) }) + t.map { MenuItem(it.label, on = it.selected) { engine.select(false, it.id) } }) }) }
+            item { IconBtn(Icons.Rounded.Subtitles, "Subtitles", { val t = engine.tracks().handy(false); app.menu = Menu("Subtitles", if (t.isEmpty()) "This doesn't come with subtitles." else "", if (t.isEmpty()) listOf(MenuItem("OK") {}) else listOf(MenuItem("Off", on = t.none { it.selected }) { subs(null) }) + t.map { MenuItem(it.label, on = it.selected) { subs(it) } }) }) }
             item { IconBtn(Icons.Rounded.AspectRatio, if (fill) "Fit the whole picture" else "Fill the screen", toggleFill, tint = if (fill) C.gold else C.text) }
             app.platform.full?.let { f -> item { IconBtn(if (f.value) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, if (f.value) "Leave full screen" else "Full screen", { f.value = !f.value }) } }
             item { IconBtn(Icons.Rounded.Bedtime, "Sleep timer", { app.menu = Menu("Sleep timer", app.sleepAt?.let { "Stopping at ${time(it)}" } ?: "Stops playback after a while.", listOf(15, 30, 60, 90).map { m -> MenuItem("$m minutes") { app.sleepIn(m) } } + MenuItem("Off", on = app.sleepAt == null) { app.sleepIn(0) }) }, tint = if (app.sleepAt != null) C.gold else C.text) }
