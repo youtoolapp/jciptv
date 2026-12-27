@@ -118,10 +118,12 @@ class WindowsTest {
         runOnIdle { app.menu = null }; tap("Tidy"); tap("Countries and languages"); see("English only"); shot("choose")
         tap("English only"); see("Lantern 1"); waitUntil("foreign categories go", 15_000) { app.lib.categories(app.account!!.id, "live").none { it.region == "FR" } && app.lib.categories(app.account!!.id, "live").any { it.region == "US" } }
         // Refused: asked once only, with the likely reason, and playing again when the provider relents.
-        ask("/_broken/5"); ask("/_refusals"); tap("Live TV"); tap("Lantern 2")
-        waitUntil("refusal explained", 20_000) { onAllNodes(hasText("Your login is fine", substring = true)).fetchSemanticsNodes().isNotEmpty() }; shot("refused")
-        Thread.sleep(1500); assertEquals("1", ask("/_refusals")?.trim(), "a refusal must not be repeated")
-        ask("/_broken/6"); tap("Try again"); waitUntil("other screen explained", 20_000) { onAllNodes(hasText("already playing on another screen", substring = true)).fetchSemanticsNodes().isNotEmpty() }; shot("elsewhere")
+        // Turned down twice when opened: carries on by itself. Turned down every time: says so, after a few slow tries and no more.
+        ask("/_refusals"); ask("/_cut/2"); tap("Live TV"); tap("Lantern 2"); see("Your provider said no at first. Trying again…"); controls(); tap("Exit channel"); waitUntil("closes", 15_000) { app.playing == null }; assertEquals("2", ask("/_refusals")?.trim())
+        ask("/_broken/5"); tap("Lantern 2")
+        waitUntil("refusal explained", 45_000) { onAllNodes(hasText("Your login is fine", substring = true)).fetchSemanticsNodes().isNotEmpty() }; shot("refused")
+        Thread.sleep(1500); assertEquals("5", ask("/_refusals")?.trim(), "a refusal is repeated four times, no more")
+        ask("/_broken/6"); tap("Try again"); waitUntil("other screen explained", 45_000) { onAllNodes(hasText("already playing on another screen", substring = true)).fetchSemanticsNodes().isNotEmpty() }; shot("elsewhere")
         ask("/_broken/0"); tap("Try again"); controls(); tap("Exit channel"); waitUntil("closes", 15_000) { app.playing == null }
         // Held still, the clock can't hide the controls again before we look.
         fun paused() = onAllNodes(hasContentDescription("Pause")).fetchSemanticsNodes().isNotEmpty()

@@ -30,6 +30,8 @@ import kotlinx.coroutines.launch
 
 /** Seconds to wait before each try at reconnecting. */
 private val gaps = listOf(3, 5, 8, 12, 20, 30, 30, 30)
+/** The same, when something is turned down before it ever played. */
+private val firstGaps = listOf(2, 4, 8, 12)
 
 @Composable fun PlayerScreen(play: Play) {
     val app = LocalApp.current; val a = app.account ?: return; val wide = LocalWide.current
@@ -92,6 +94,16 @@ private val gaps = listOf(3, 5, 8, 12, 20, 30, 30, 30)
         if (!ran || waits >= gaps.size) return false
         delay(gaps[waits] * 1000L); waits++; tries = 0; reopen(); return true
     }
+    /**
+     * Turned down before it played. That is often over in seconds: the last film or channel, or a dropped VPN connection, can still count as a screen.
+     * So ask a few more times, slowly, before saying so. The last tries use the channel's other versions, in case only this one is turned down.
+     */
+    var noes by remember(play) { mutableStateOf(0) }
+    suspend fun askAgain(): Boolean {
+        if (ran || noes >= firstGaps.size) return false
+        if (noes == 0) app.platform.note("Refused at first, asking again. ${way()}")
+        noes++; delay(firstGaps[noes - 1] * 1000L); if (noes > 2 && sources.size > 1) attempt++ else again++; return true
+    }
     var checked by remember(play) { mutableStateOf(false) }
     fun cutOff() {
         if (cutAt == 0L) { cutAt = System.currentTimeMillis(); checked = false; val reason = st.error ?: if (st.ended) "the provider ended it" else "nothing more arrived"
@@ -111,16 +123,16 @@ private val gaps = listOf(3, 5, 8, 12, 20, 30, 30, 30)
             if (st.error == null && !st.ended) { if (!stuck) return@LaunchedEffect; engine.ready(); delay(12_000) }
             val no = Net.refused(st.error); if (ran) cutOff()
             if (settled) { settled = false; delay(800); again++ }   // it was fine a moment ago, so reconnect to the same one first
-            else if (!no && tries + 1 < sources.size) { delay(300); tries++; attempt++ } else if (reconnect()) Unit else if (no) refusal() else failed = "${play.channel.title}: ${why ?: "no picture arrived."}" + if (sources.size > 1) " Every version was tried." else ""
+            else if (!no && tries + 1 < sources.size) { delay(300); tries++; attempt++ } else if (reconnect()) Unit else if (no) { if (!askAgain()) refusal() } else failed = "${play.channel.title}: ${why ?: "no picture arrived."}" + if (sources.size > 1) " Every version was tried." else ""
         } else if (st.error != null && ran) { cutOff(); if (reconnect()) Unit else if (Net.refused(st.error)) refusal() else { cutAt = 0; failed = st.error } }
-        else if (Net.refused(st.error)) refusal() else if (st.error != null) { if (attempt < 1) { delay(1200); attempt++ } else failed = st.error }
+        else if (Net.refused(st.error)) { if (!askAgain()) refusal() } else if (st.error != null) { if (attempt < 1) { delay(1200); attempt++ } else failed = st.error }
         else if (st.ended) { val next = (play as? Play.Video)?.queue?.firstOrNull(); app.playing = if (next != null && app.lib.flag("autoNext", true)) Play.Video(next.first, next.second, play.cat, play.queue.drop(1)) else null }
     }
     // Once a channel has run well for a while, forget earlier hiccups.
     LaunchedEffect(st.playing, play) { if (st.playing && play is Play.Live) { delay(4000); settled = true; tries = 0; app.act { app.lib.watched(a.id, Watched("live", play.channel.variants[0].id, "", play.channel.title, "", play.channel.art, "", 0, 0), play.channel.cat) } } }
     LaunchedEffect(st.playing, play) { if (st.playing) {
         if (cutAt > 0) { app.platform.note("Back after ${(System.currentTimeMillis() - cutAt + 500) / 1000} seconds. ${way()}"); cutAt = 0 }
-        delay(4000); if (!ran) app.platform.note("Playing a ${if (play is Play.Live) "channel" else "video"}. ${way()}"); ran = true
+        delay(4000); if (!ran) app.platform.note("Playing a ${if (play is Play.Live) "channel" else "video"}. ${way()}"); ran = true; noes = 0
         delay(26_000); waits = 0
     } }
     LaunchedEffect(st.pos, st.playing) { if (st.playing && play !is Play.Live && st.pos > 0) last = st.pos }
@@ -130,7 +142,7 @@ private val gaps = listOf(3, 5, 8, 12, 20, 30, 30, 30)
     LaunchedEffect(st.playing) { if (st.playing && refused) { refused = false; failed = null } }
     var dropped by remember(play) { mutableStateOf(false) }
     val trouble = refused || cutAt > 0
-    LaunchedEffect(vpn.on, trouble) { if (!trouble) dropped = false else if (!vpn.on) dropped = true else if (dropped) { delay(2500); attempt = 0; tries = 0; waits = 0; why = null; again++ } }
+    LaunchedEffect(vpn.on, trouble) { if (!trouble) dropped = false else if (!vpn.on) dropped = true else if (dropped) { delay(2500); attempt = 0; tries = 0; waits = 0; noes = 0; why = null; again++ } }
 
     val pos = st.pos + skipped; val dur = if (play is Play.CatchUp) (play.programme.stop - play.programme.start) * 1000 else st.dur
     val lastPos by rememberUpdatedState(st.pos); val lastDur by rememberUpdatedState(st.dur)
@@ -189,8 +201,8 @@ private val gaps = listOf(3, 5, 8, 12, 20, 30, 30, 30)
 
         if (blocked) Panel(if (vpn.aside) "Your VPN leaves JCIPTV out" else "Your VPN is off", if (vpn.aside) "Playback stopped so nothing leaves outside the VPN. In Surfshark's settings, open Bypasser and take JCIPTV out of its list." else "Playback stopped so nothing leaves outside the VPN. It carries on by itself once you're connected.", "Open Surfshark" to { app.platform.openSurfshark(); Unit }, "Go back" to { app.playing = null })
         else if (taken != null && !cleared) Panel("Another screen is using your account", "Your provider says $taken in use. If you watch here too, one of you may be cut off. If you've only just stopped watching on another device, give it a minute: the count can lag.", "Go back" to { app.playing = null }, "Watch here anyway" to { taken = null; cleared = true })
-        else failed?.let { f -> if (refused) Panel("Your provider said no", f, "Try again" to { attempt = 0; tries = 0; waits = 0; why = null; again++ }, "Open Surfshark" to { if (!app.platform.openSurfshark()) app.say("Surfshark isn't installed on this device") }, "Go back" to { app.playing = null }) else Panel("This isn't playing", f, "Try again" to { attempt = 0; tries = 0; why = null; again++; failed = null }, if (play is Play.Live && play.list.size > 1) "Next channel" to { zap(1) } else "Go back" to { app.playing = null }) }
-            ?: if (!cleared || cutAt > 0 || stuck || (!st.playing && st.pos == 0L && st.error != null)) Column(Modifier.align(Alignment.Center).then(if (cutAt > 0) Modifier.clip(RoundedCorner).background(C.panel.copy(alpha = .9f)).padding(26.dp, 18.dp) else Modifier), horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator(color = C.gold); if (cutAt > 0) T("Reconnecting…", Modifier.padding(top = 12.dp), bold = true) else if (tries > 0) T("Trying another version", Modifier.padding(top = 12.dp)) } else Unit
+        else failed?.let { f -> if (refused) Panel("Your provider said no", f, "Try again" to { attempt = 0; tries = 0; waits = 0; noes = 0; why = null; again++ }, "Open Surfshark" to { if (!app.platform.openSurfshark()) app.say("Surfshark isn't installed on this device") }, "Go back" to { app.playing = null }) else Panel("This isn't playing", f, "Try again" to { attempt = 0; tries = 0; why = null; again++; failed = null }, if (play is Play.Live && play.list.size > 1) "Next channel" to { zap(1) } else "Go back" to { app.playing = null }) }
+            ?: if (!cleared || cutAt > 0 || stuck || (noes > 0 && !st.playing) || (!st.playing && st.pos == 0L && st.error != null)) Column(Modifier.align(Alignment.Center).then(if (cutAt > 0) Modifier.clip(RoundedCorner).background(C.panel.copy(alpha = .9f)).padding(26.dp, 18.dp) else Modifier), horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator(color = C.gold); if (cutAt > 0) T("Reconnecting…", Modifier.padding(top = 12.dp), bold = true) else if (noes > 0) T("Your provider said no at first. Trying again…", Modifier.padding(top = 12.dp)) else if (tries > 0) T("Trying another version", Modifier.padding(top = 12.dp)) } else Unit
 
         // Lambdas, not ::seek and friends: references to local functions compare equal, so Compose would keep the first with its out-of-date values.
         if (shown && !app.small && !picker && !blocked && failed == null && taken == null) Controls(app, play, engine, st, pos, dur, wide, { seek(it) }, { zap(it) }, { pause() }, { picker = true }, fill, { fill = !fill }, speed, { speed = it; engine.speed(it) }, { quality = it; attempt = 0; tries = 0 }, if (sources.isEmpty()) quality else sources[attempt % sources.size].first)
